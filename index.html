@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>iBeer Web Clone</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background: #111;
+      overflow: hidden;
+      font-family: sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    /* Contenedor del vaso de cerveza */
+    #glass-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: transparent;
+    }
+
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Botón flotante para pedir permiso de sensores (Requisito de iOS) */
+    #permission-btn {
+      position: absolute;
+      z-index: 10;
+      padding: 15px 30px;
+      background: #f39c12;
+      color: white;
+      border: none;
+      border-radius: 25px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    }
+  </style>
+</head>
+<body>
+
+  <button id="permission-btn">🍺 Servir Cerveza</button>
+  
+  <div id="glass-container">
+    <canvas id="beerCanvas"></canvas>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('beerCanvas');
+    const ctx = canvas.getContext('2d');
+    const permBtn = document.getElementById('permission-btn');
+
+    // Ajustar resolución del canvas
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Variables de estado de la cerveza
+    let tilt = 0;          // Ángulo de inclinación actual
+    let targetTilt = 0;    // Ángulo hacia el que se mueve (suavizado)
+    let beerLevel = 0.75;  // Porcentaje de llenado del vaso (0 a 1)
+
+    // Solicitar permisos de sensor (Obligatorio en iPhone/iOS)
+    permBtn.addEventListener('click', async () => {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const permissionState = await DeviceOrientationEvent.requestPermission();
+          if (permissionState === 'granted') {
+            initSensors();
+          } else {
+            alert('Se necesitan los sensores para simular el movimiento.');
+          }
+        } catch (error) {
+          console.error(error);
+        }
+      } else {
+        // En Android/Desktop no suele requerir permiso explícito
+        initSensors();
+      }
+      permBtn.style.display = 'none'; // Ocultar botón tras iniciar
+    });
+
+    function initSensors() {
+      window.addEventListener('deviceorientation', (event) => {
+        // El eje 'gamma' mide la inclinación de izquierda a derecha (-90 a 90)
+        if (event.gamma !== null) {
+          // Convertimos los grados a radianes para las matemáticas del canvas
+          targetTilt = (event.gamma * Math.PI) / 180;
+        }
+      });
+    }
+
+    // Bucle de animación principal
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Suavizar el movimiento del líquido (interpolación lineal)
+      tilt += (targetTilt - tilt) * 0.1;
+
+      // Limpiar pantalla
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Si inclinamos demasiado el teléfono, la cerveza se "toma" (se vacía)
+      if (Math.abs(tilt) > 1.1 && beerLevel > 0) {
+        beerLevel -= 0.002; // Velocidad de vaciado
+      }
+
+      // Parámetros físicos del líquido
+      const centerX = canvas.width / 2;
+      const centerY = canvas.height * (1 - beerLevel);
+
+      ctx.save();
+      // Trasladar el origen al centro de la superficie del líquido
+      ctx.translate(centerX, centerY);
+      ctx.rotate(-tilt); // Rotar en sentido inverso a la inclinación del teléfono
+
+      // --- 1. DIBUJAR LA CERVEZA (Líquido Ámbar) ---
+      ctx.fillStyle = '#f1c40f'; // Color dorado de cerveza
+      ctx.beginPath();
+      // Dibujamos un rectángulo gigante rotado que cubre todo el fondo del vaso
+      ctx.fillRect(-canvas.width * 2, 0, canvas.width * 4, canvas.height * 2);
+
+      // --- 2. DIBUJAR LA ESPUMA (Capa Blanca) ---
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      // Rectángulo delgado justo encima de la superficie del líquido
+      ctx.fillRect(-canvas.width * 2, -40, canvas.width * 4, 40);
+
+      // --- 3. DIBUJAR BURBUJAS EXTRA (Efecto iBeer) ---
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        // Generar burbujas aleatorias simuladas bajo la superficie
+        let bx = Math.sin(Date.now() * 0.001 + i) * 50;
+        let by = 30 + (i * 40);
+        ctx.arc(bx, by, 4 + i, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // Iniciar bucle visual inmediatamente
+    animate();
+  </script>
+</body>
+</html>
